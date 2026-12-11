@@ -215,8 +215,9 @@
           "minimum": 1.0
         },
         "type": "array",
-        "maxItems": 3,
+        "maxItems": 4,
         "minItems": 1,
+        "description": "Rank 1–4. Conv2D accepts [C, H, W] and [N, C, H, W] and preserves the sample dimension N.",
         "title": "Shape"
       },
       "SpatialPair": {

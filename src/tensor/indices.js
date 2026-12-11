@@ -7,10 +7,10 @@ export function checkedShape(value) {
   if (
     !Array.isArray(value) ||
     value.length < 1 ||
-    value.length > 3 ||
+    value.length > 4 ||
     !Array.from(value).every((n) => Number.isInteger(n) && n >= 1 && n <= MAX_DIMENSION)
   ) {
-    throw new RangeError('请输入 1 至 3 个维度，每个维度必须是 1 至 30 的整数。')
+    throw new RangeError('请输入 1 至 4 个维度，每个维度必须是 1 至 30 的整数。')
   }
   return /** @type {Shape} */ ([...value])
 }

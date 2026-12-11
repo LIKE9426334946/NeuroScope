@@ -83,6 +83,7 @@ export function Inspector({
   onReturn
 }: Props) {
   const observing = direction !== 'self'
+  const coords = anchor && selected ? indexToCoords(anchor.shape, selected.index) : null
   return (
     <aside className="panel inspector">
       <PanelHeading icon="target" title="神经元详情" english="INSPECTOR" />
@@ -93,7 +94,10 @@ export function Inspector({
               <i className="live-dot" /> SELECTED NEURON
             </div>
             <strong>Neuron #{selected.index}</strong>
-            <span>{layerName(anchor.id)}</span>
+            <span>
+              {layerName(anchor.id)}
+              {coords?.length === 4 && ` · 样本 ${coords[0] + 1} / ${anchor.shape[0]}`}
+            </span>
             <button className="pin-action" aria-pressed={pinned} onClick={() => onPin(!pinned)}>
               <Icon name="pin" size={13} />
               {pinned ? '从首页移除' : '固定到首页'}
@@ -127,11 +131,7 @@ export function Inspector({
           </div>
           <div>
             <dt>多维索引</dt>
-            <dd>
-              {anchor && selected
-                ? '[' + indexToCoords(anchor.shape, selected.index).join(', ') + ']'
-                : '—'}
-            </dd>
+            <dd>{coords ? '[' + coords.join(', ') + ']' : '—'}</dd>
           </div>
           <div>
             <dt>当前运算</dt>

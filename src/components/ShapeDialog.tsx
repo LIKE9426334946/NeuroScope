@@ -30,7 +30,7 @@ export function ShapeDialog({
       onSubmit={apply}
       onClose={onClose}
     >
-      <p>支持 1 至 3 个维度，每个维度为 1–30。Conv2D 使用 [C, H, W]。</p>
+      <p>支持 1 至 4 个维度，每维 1–30。四维按 [样本数, 通道数, 高, 宽] 输入，例如 [2, 3, 5, 5]。</p>
       <label htmlFor="shape-input">输入 Shape</label>
       <input
         id="shape-input"

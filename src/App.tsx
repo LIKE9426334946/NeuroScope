@@ -8,7 +8,7 @@ import { Conv2DDialog } from './components/Conv2DDialog'
 import { directionNames, Inspector } from './components/Inspector'
 import { TensorScene } from './scenes/TensorScene'
 import { layerName } from './network/layers'
-import { formatShape, positionsFor } from './tensor/layout'
+import { formatShape, layoutFor } from './tensor/layout'
 import { neighbours } from './connections/graph'
 import { adjacentLayer } from './stores/explorer'
 import type { Position } from './types/network'
@@ -40,7 +40,7 @@ export function App({ session }: { session: Presentation }) {
   } | null>(null)
   const layer = layers.find((item) => item.id === visible)!
   const anchor = layers.find((item) => item.id === selected?.layer) ?? null
-  const positions = useMemo(() => positionsFor(layer.shape), [layer])
+  const { positions, batch } = useMemo(() => layoutFor(layer.shape), [layer])
   const upstream = useMemo(() => neighbours(graph, selected, 'upstream'), [graph, selected])
   const downstream = useMemo(() => neighbours(graph, selected, 'downstream'), [graph, selected])
   const related = direction === 'upstream' ? upstream : direction === 'downstream' ? downstream : noNodes
@@ -98,6 +98,7 @@ export function App({ session }: { session: Presentation }) {
             <p>
               {formatShape(layer.shape)} <span>· {layer.count.toLocaleString()} 个神经元</span>
             </p>
+            {batch && <p>{batch.centers.length} 个样本 · 左右拖动查看</p>}
           </div>
           {direction !== 'self' && (
             <div className="direction-tag">
@@ -106,15 +107,19 @@ export function App({ session }: { session: Presentation }) {
               {related.length} 个关联
             </div>
           )}
-          <TensorScene
-            positions={positions}
-            selected={selected?.layer === visible ? selected.index : null}
-            related={highlights}
-            labels={labels}
-            command={cameraRequest?.positions === positions ? cameraRequest : null}
-            onPick={select}
-            onFocus={focus}
-          />
+          <div className={batch ? 'tensor-viewport batch-viewport' : 'tensor-viewport'}>
+            <TensorScene
+              key={batch ? layers[0].shape.join() : 'single'}
+              positions={positions}
+              batch={batch}
+              selected={selected?.layer === visible ? selected.index : null}
+              related={highlights}
+              labels={labels}
+              command={cameraRequest?.positions === positions ? cameraRequest : null}
+              onPick={select}
+              onFocus={focus}
+            />
+          </div>
         </div>
         <div className="scene-hints">
           <span>

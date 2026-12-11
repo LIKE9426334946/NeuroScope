@@ -17,7 +17,7 @@ interface Props {
 
 export function LayerPanel({ graph, visible, pins, onLocate, onView, onEdit, onAdd, onRemove }: Props) {
   const tail = graph.layers[graph.layers.length - 1]
-  const canConvolve = tail.shape.length === 3
+  const canConvolve = tail.shape.length >= 3
   return (
     <aside className="panel layer-panel">
       <PanelHeading icon="layers" title="网络层级" english="NETWORK LAYERS" />
@@ -31,7 +31,7 @@ export function LayerPanel({ graph, visible, pins, onLocate, onView, onEdit, onA
           >
             <span className="layer-icon">
               <Icon
-                name={layer.shape.length === 3 ? 'cube' : layer.shape.length === 2 ? 'grid' : 'layers'}
+                name={layer.shape.length >= 3 ? 'cube' : layer.shape.length === 2 ? 'grid' : 'layers'}
               />
             </span>
             <span>
@@ -42,7 +42,9 @@ export function LayerPanel({ graph, visible, pins, onLocate, onView, onEdit, onA
                   : graph.operations[i - 1].type + ' 输出'}
               </small>
             </span>
-            <code>{formatShape(layer.shape)}</code>
+            <code className={layer.shape.length === 4 ? 'batch-shape' : undefined}>
+              {formatShape(layer.shape)}
+            </code>
           </button>
         ))}
       </nav>
@@ -58,7 +60,7 @@ export function LayerPanel({ graph, visible, pins, onLocate, onView, onEdit, onA
         {canConvolve ? (
           <small>下一步输入为 {layerName(tail.id)}</small>
         ) : (
-          <small>添加 Conv2D 需要三维输入 [C, H, W]。</small>
+          <small>Conv2D 支持 [C, H, W] 或 [N, C, H, W]。</small>
         )}
         {graph.operations.length > 0 && (
           <button className="undo-op" onClick={onRemove}>

@@ -4,7 +4,7 @@ import os
 import re
 
 from PIL import Image
-from display_smoke import temporary_presentation, verify_display
+from display_smoke import expect_row_colours, temporary_presentation, verify_display
 from playwright.sync_api import expect, sync_playwright
 
 URL = os.getenv("NEUROSCOPE_URL", "http://127.0.0.1:16010")
@@ -99,6 +99,64 @@ def verify_editor(page):
         expect(button(page, "添加 Conv2D")).to_be_disabled()
 
 
+def verify_batch(page):
+    # One output per sample lets us check occlusion and picking in both renderers.
+    reshape(page, "[2, 3, 3, 3]")
+    expect(page.locator(".scene-hud")).to_contain_text("2 个样本")
+    button(page, "添加 Conv2D").click()
+    expect(page.locator("#conv-in_channels")).to_have_value("3")
+    page.locator("#conv-out_channels").fill("1")
+    expect(page.locator(".shape-preview")).to_contain_text("[2, 1, 1, 1]")
+    button(page, "生成输出层").click()
+    expect(page.locator(".scene-hud")).to_contain_text("Layer 02")
+    canvas = page.locator(".stage canvas")
+    captions = page.locator(".stage .sample-label:visible")
+    webgl = not page.locator("canvas.projection-canvas").count()
+    if webgl:
+        expect(captions).to_have_text(["样本 1"])
+    next_frame(page)
+    box = canvas.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.click(x, y)
+    expect(detail(page, "多维索引")).to_have_text("[0, 0, 0, 0]")
+    button(page, "重置选择").click()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + box["height"] / 4, y, steps=8)
+    page.mouse.up()
+    next_frame(page)
+    if webgl:
+        expect(captions).to_have_text(["样本 1", "样本 2"])
+    # Pick the left sphere using the actual rendered pixels.
+    image = Image.open(io.BytesIO(canvas.screenshot())).convert("RGB")
+    left = [i for i in range(image.width // 2) if image.getpixel((i, image.height // 2))[0] > 105]
+    assert left and max(left) < image.width / 2 - 5
+    page.mouse.click(box["x"] + (min(left) + max(left)) / 2, y)
+    expect(detail(page, "多维索引")).to_have_text("[1, 0, 0, 0]")
+    expect(page.locator(".anchor-card")).to_contain_text("样本 2 / 2")
+    expect(detail(page, "上一层依赖数")).to_have_text("27")
+    button(page, "上一层").click()
+    expect(page.locator(".related-chips button")).to_have_text([f"#{i}" for i in range(27, 39)])
+    expect_row_colours(canvas, ["blue"] * 3 + ["white"] * 3)
+    button(page, "重置视角").click()
+    expect_row_colours(canvas, ["white"] * 3)
+    if webgl:
+        expect(captions).to_have_text(["样本 1"])
+    button(page, "移除末尾运算").click()
+
+
+def verify_dense_batch(page):
+    # Exercise the lightweight sphere path above 30³ elements.
+    reshape(page, "3,19,23,23")
+    expect(page.locator(".stage .sample-label:visible")).to_have_text(["样本 1"])
+    next_frame(page)
+    canvas = page.locator(".stage canvas")
+    expect_row_colours(canvas, ["white"] * 23)
+    box = canvas.bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(detail(page, "多维索引")).to_have_text("[0, 18, 11, 11]")
+
+
 def verify_picking_and_colours(page):
     # A one-row spatial slice avoids occlusion, so every ball can be sampled.
     reshape(page, "1, 1, 5")
@@ -156,6 +214,8 @@ def verify_webgl(page):
     verify_default(page)
     assert abs(page.locator(".stage").bounding_box()["height"] - stage["height"]) < 1
     verify_editor(page)
+    verify_batch(page)
+    verify_dense_batch(page)
     verify_picking_and_colours(page)
     assert not errors, errors
 
@@ -190,6 +250,8 @@ if __name__ == "__main__":
             assert {URL + "/api/presentation", URL + "/api/network"} <= failed, failed
             expect(page.locator("canvas.projection-canvas")).to_be_visible()
             verify_default(page)
+            button(page, "移除末尾运算").click()
+            verify_batch(page)
         finally:
             browser.close()
-        print("PASS: production API, graph editing, bidirectional counts, white/blue/green WebGL pixels, focus, and software rendering.")
+        print("PASS: API, graph editing, NCHW rotation and picking, bidirectional counts, WebGL colours, focus and software rendering.")

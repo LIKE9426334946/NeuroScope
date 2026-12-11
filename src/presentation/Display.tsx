@@ -6,7 +6,7 @@ import { layerName } from '../network/layers'
 import { nodeTone, palette } from '../neuron/appearance'
 import { ProjectionScene } from '../scenes/ProjectionScene'
 import { TensorScene } from '../scenes/TensorScene'
-import { formatShape, indexToCoords, positionsFor } from '../tensor/layout'
+import { formatShape, indexToCoords, layoutFor } from '../tensor/layout'
 import type { Layer, Position } from '../types/network'
 import { BoardItem } from './BoardItem'
 import { BoardPicker } from './BoardPicker'
@@ -28,7 +28,7 @@ function LayerView({
   software: boolean
 }) {
   const shapeId = layer.shape.join(',')
-  const positions = useMemo(() => positionsFor(layer.shape), [shapeId])
+  const { positions, batch } = useMemo(() => layoutFor(layer.shape), [shapeId])
   const [focus, setFocus] = useState<{ positions: Position[]; index: number } | null>(null)
   const Scene = software ? ProjectionScene : TensorScene
   return (
@@ -39,6 +39,7 @@ function LayerView({
     >
       <Scene
         positions={positions}
+        batch={batch}
         selected={selected}
         related={related}
         labels={false}

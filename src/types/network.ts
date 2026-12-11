@@ -1,4 +1,5 @@
-export type Shape = [number] | [number, number] | [number, number, number]
+export type Shape =
+  [number] | [number, number] | [number, number, number] | [number, number, number, number]
 export type Position = [number, number, number]
 export interface Layer {
   id: number

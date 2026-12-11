@@ -39,7 +39,6 @@ function preview(input: Layer, draft: Draft): { op?: Operation; error?: string }
   try {
     return {
       op: createConv2D(input, {
-        in_channels: input.shape[0],
         out_channels: Number(draft.out_channels),
         groups: Number(draft.groups),
         kernel_size: spatial(draft.kernel_size, 'kernel_size'),
@@ -89,7 +88,7 @@ export function Conv2DDialog({
       <div className="conv-fields">
         <label className="conv-input-channels" htmlFor="conv-in_channels">
           输入通道 <code>in_channels</code>
-          <input id="conv-in_channels" value={input.shape[0]} readOnly />
+          <input id="conv-in_channels" value={input.shape.at(-3)} readOnly />
         </label>
         {(Object.keys(fields) as (keyof typeof fields)[]).map((key) => (
           <label key={key} htmlFor={'conv-' + key}>

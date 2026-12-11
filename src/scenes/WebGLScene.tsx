@@ -1,25 +1,40 @@
 import { useLayoutEffect, useMemo, useRef, type ComponentRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
-import { Color, InstancedMesh, Matrix4, PerspectiveCamera, Vector3 } from 'three'
-import { FOV, RADIUS, focusNode, frameLayer } from './camera'
+import { Color, InstancedMesh, Matrix4, OrthographicCamera, Vector3 } from 'three'
+import {
+  FOV,
+  RADIUS,
+  fitBatchView,
+  focusNode,
+  frameLayer,
+  labelOccluded,
+  sampleCaptions
+} from './camera'
+import { BatchPoints } from './BatchPoints'
 import { nodeTone, palette } from '../neuron/appearance'
 import type { SceneProps } from './sceneProps'
 
-function CameraRig({ positions, command }: Pick<SceneProps, 'positions' | 'command'>) {
+function CameraRig({ positions, batch, command }: Pick<SceneProps, 'positions' | 'batch' | 'command'>) {
   const ref = useRef<ComponentRef<typeof OrbitControls>>(null)
   const { camera, size, invalidate } = useThree()
   useLayoutEffect(() => {
     const control = ref.current!
-    const cam = camera as PerspectiveCamera
-    const distance = frameLayer(cam, positions, size.width, size.height)
-    control.target.set(0, 0, 0)
-    control.minDistance = 0.55
-    control.maxDistance = Math.max(80, distance * 3)
-    if (command?.index != null) focusNode(cam, control.target, positions[command.index])
+    if (command?.index != null) {
+      focusNode(camera, control.target, positions[command.index])
+    } else {
+      const distance = frameLayer(camera, positions, size.width, size.height, batch, !command)
+      control.target.set(0, 0, 0)
+      control.minDistance = 0.55
+      control.maxDistance = Math.max(80, distance * 3)
+    }
     control.update()
     invalidate()
-  }, [camera, positions, size.width, size.height, command, invalidate])
+  }, [camera, positions, batch, size.width, size.height, command, invalidate])
+  useFrame(() => {
+    if (batch && camera instanceof OrthographicCamera)
+      fitBatchView(camera, batch, size.width, size.height)
+  }, -0.5)
   return <OrbitControls ref={ref} makeDefault enableDamping={false} />
 }
 
@@ -65,8 +80,12 @@ function Spheres({ positions, selected, related, onPick, onFocus }: SceneProps) 
 function ProjectLabels({
   overlay,
   positions,
+  batch,
   indices
-}: Pick<SceneProps, 'positions'> & { overlay: RefObject<HTMLDivElement | null>; indices: number[] }) {
+}: Pick<SceneProps, 'positions' | 'batch'> & {
+  overlay: RefObject<HTMLDivElement | null>
+  indices: number[]
+}) {
   const point = useMemo(() => new Vector3(), [])
   const invalidate = useThree((s) => s.invalidate)
   useLayoutEffect(invalidate, [positions, indices, invalidate])
@@ -74,10 +93,25 @@ function ProjectLabels({
     const container = overlay.current
     if (!container?.childElementCount) return
     camera.updateMatrixWorld()
+    const captions =
+      batch && camera instanceof OrthographicCamera ? sampleCaptions(camera, batch, size.width) : []
     for (const child of container.children) {
       const label = child as HTMLElement
-      const position = positions[Number(label.dataset.index)]
-      if (!position) {
+      if (label.dataset.sample != null) {
+        const caption = captions[Number(label.dataset.sample)]
+        label.style.visibility = caption ? 'visible' : 'hidden'
+        if (caption) {
+          if (label.textContent !== caption.text) label.textContent = caption.text
+          label.style.left = caption.x + 'px'
+        }
+        continue
+      }
+      const index = Number(label.dataset.index)
+      const position = positions[index]
+      if (
+        !position ||
+        (camera instanceof OrthographicCamera && labelOccluded(camera, positions, index))
+      ) {
         label.style.visibility = 'hidden'
         continue
       }
@@ -93,7 +127,7 @@ function ProjectLabels({
 
 export default function WebGLScene(props: SceneProps) {
   const overlay = useRef<HTMLDivElement>(null)
-  const { labels, positions, selected } = props
+  const { labels, positions, selected, batch } = props
   const indices = useMemo(
     () =>
       labels && positions.length <= 80 ? positions.map((_, i) => i) : selected == null ? [] : [selected],
@@ -102,20 +136,29 @@ export default function WebGLScene(props: SceneProps) {
   return (
     <>
       <Canvas
+        key={batch ? 'batch' : 'single'}
+        orthographic={Boolean(batch)}
         dpr={[1, 1.6]}
         frameloop="demand"
-        camera={{ fov: FOV }}
+        camera={batch ? undefined : { fov: FOV }}
         gl={{ alpha: true, antialias: true }}
       >
         <ambientLight intensity={0.95} />
         <hemisphereLight args={['#ffffff', '#475c77', 1]} />
         <directionalLight position={[-4, 7, 5]} intensity={2.2} />
         <directionalLight position={[5, 2, -3]} intensity={1.2} color="#c9e6ff" />
-        <Spheres {...props} />
-        <CameraRig positions={props.positions} command={props.command} />
-        <ProjectLabels overlay={overlay} positions={positions} indices={indices} />
+        <CameraRig positions={positions} batch={batch} command={props.command} />
+        {batch && positions.length > 27000 ? (
+          <BatchPoints {...props} batch={batch} />
+        ) : (
+          <Spheres {...props} />
+        )}
+        <ProjectLabels overlay={overlay} positions={positions} batch={batch} indices={indices} />
       </Canvas>
       <div ref={overlay} className="index-overlay" aria-hidden="true">
+        {batch?.centers.map((_, n) => (
+          <span key={'sample-' + n} data-sample={n} className="sample-label" />
+        ))}
         {indices.map((index) => (
           <span
             key={index}

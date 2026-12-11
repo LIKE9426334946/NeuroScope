@@ -270,6 +270,13 @@ p {
   white-space: nowrap;
   letter-spacing: -0.04em;
 }
+.layer-row:has(.batch-shape) {
+  flex-wrap: wrap;
+  gap: 4px 7px;
+}
+.layer-row:has(.batch-shape) small {
+  white-space: nowrap;
+}
 .legend {
   border-top: 1px solid var(--border);
   padding: 18px;
@@ -344,7 +351,14 @@ p {
   mask-image: radial-gradient(ellipse at center, #0008 0%, #0004 43%, transparent 72%);
   pointer-events: none;
 }
-.stage > div:has(> canvas),
+.tensor-viewport {
+  position: absolute;
+  inset: 0;
+}
+.batch-viewport {
+  top: 60px;
+}
+.tensor-viewport,
 .stage canvas {
   touch-action: none;
 }
@@ -901,6 +915,16 @@ p {
   top: 0;
   left: 0;
   visibility: hidden;
+}
+.sample-label {
+  position: absolute;
+  bottom: 3%;
+  transform: translateX(-50%);
+  visibility: hidden;
+  color: #9fb1c0;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .graph-actions {

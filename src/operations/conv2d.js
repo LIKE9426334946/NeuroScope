@@ -50,13 +50,16 @@ function spatialAxis(size, kernel, stride, pad, dilation, axis) {
   return { output, inputs, outputs }
 }
 
-/** @param {Layer} layer @param {number} group @param {number} channels @param {number[]} rows @param {number[]} cols */
-function indicesInGroup(layer, group, channels, rows, cols) {
+/** @param {Layer} layer @param {number} sample @param {number} group @param {number} channels @param {number[]} rows @param {number[]} cols */
+function indicesInGroup(layer, sample, group, channels, rows, cols) {
   const result = []
   const first = group * channels
   for (let c = first; c < first + channels; c++) {
     for (const y of rows) {
-      for (const x of cols) result.push(coordsToIndex(layer.shape, [c, y, x]))
+      for (const x of cols) {
+        const coords = layer.shape.length === 4 ? [sample, c, y, x] : [c, y, x]
+        result.push(coordsToIndex(layer.shape, coords))
+      }
     }
   }
   return result
@@ -66,8 +69,9 @@ function indicesInGroup(layer, group, channels, rows, cols) {
  * @param {Layer} input @param {Record<string, unknown>} options @returns {Operation}
  */
 export function createConv2D(input, options) {
-  if (input.shape.length !== 3) throw new RangeError('Conv2D 需要三维输入 [C, H, W]。')
-  const [channels, height, width] = input.shape
+  if (input.shape.length !== 3 && input.shape.length !== 4)
+    throw new RangeError('Conv2D 需要三维输入 [C, H, W] 或四维输入 [N, C, H, W]。')
+  const [channels, height, width] = input.shape.slice(-3)
   const {
     in_channels = channels,
     out_channels,
@@ -92,8 +96,9 @@ export function createConv2D(input, options) {
   const dil = spatialPair(dilation, 'dilation', 1)
   const y = spatialAxis(height, kernel[0], step[0], pad[0], dil[0], '高度')
   const x = spatialAxis(width, kernel[1], step[1], pad[1], dil[1], '宽度')
-  /** @type {[number, number, number]} */
-  const shape = [out, y.output, x.output]
+  /** @type {import('../types/network.ts').Shape} */
+  const shape =
+    input.shape.length === 4 ? [input.shape[0], out, y.output, x.output] : [out, y.output, x.output]
   const output = { id: input.id + 1, shape, count: elementCount(shape) }
   const inPerGroup = channels / groupCount
   const outPerGroup = out / groupCount
@@ -111,13 +116,25 @@ export function createConv2D(input, options) {
       groups: groupCount
     },
     getUpstreamNeurons(index) {
-      const [co, oy, ox] = indexToCoords(shape, index)
-      return indicesInGroup(input, Math.floor(co / outPerGroup), inPerGroup, y.inputs[oy], x.inputs[ox])
+      const coords = indexToCoords(shape, index)
+      const [co, oy, ox] = coords.slice(-3)
+      const sample = coords.length === 4 ? coords[0] : 0
+      return indicesInGroup(
+        input,
+        sample,
+        Math.floor(co / outPerGroup),
+        inPerGroup,
+        y.inputs[oy],
+        x.inputs[ox]
+      )
     },
     getDownstreamNeurons(index) {
-      const [ci, iy, ix] = indexToCoords(input.shape, index)
+      const coords = indexToCoords(input.shape, index)
+      const [ci, iy, ix] = coords.slice(-3)
+      const sample = coords.length === 4 ? coords[0] : 0
       return indicesInGroup(
         output,
+        sample,
         Math.floor(ci / inPerGroup),
         outPerGroup,
         y.outputs[iy],

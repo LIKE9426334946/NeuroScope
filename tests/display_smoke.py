@@ -37,7 +37,7 @@ def temporary_presentation(request, url):
 
 
 def expect_row_colours(canvas, expected):
-    """Read the five visible spheres across the middle of a flat [1, 1, 5] WebGL tensor."""
+    """Read the visible spheres across the middle of the rendered tensor."""
     expect(canvas).to_be_visible()
     deadline = time.monotonic() + 5
     while True:
@@ -208,6 +208,26 @@ def verify_display(browser, url):
         expect_row_colours(source.locator("canvas"), ["blue", "blue", "blue", "white", "white"])
         click_admin("重置选择")
         expect(source).to_have_count(0)
+
+        # Repeat in a batch. The second sample's receptive field must never tint the first.
+        click_admin("调整输入 Shape")
+        admin.get_by_label("输入 Shape", exact=True).fill("2,1,1,5")
+        click_admin("应用 Shape")
+        admin.locator(".layer-row").last.click()
+        expect(admin.locator(".scene-hud")).to_contain_text("[2, 1, 1, 3]")
+        select(3)
+        expect(source.locator(".board-grab")).to_contain_text("[2, 1, 1, 5]")
+        expect(source.locator(".sample-label:visible")).to_have_text(["样本 1"])
+        canvas = source.locator("canvas")
+        expect_row_colours(canvas, ["white"] * 5)
+        drag(canvas, canvas.bounding_box()["height"] / 4, 0)
+        expect(source.locator(".sample-label:visible")).to_have_text(["样本 1", "样本 2"])
+        expect_row_colours(canvas, ["blue", "white"])
+        select(0)
+        expect_row_colours(canvas, ["white", "blue"])
+        home.reload()
+        expect(source.locator(".board-grab")).to_contain_text("[2, 1, 1, 5]")
+        expect_row_colours(source.locator("canvas"), ["blue", "blue", "blue", "white", "white"])
         assert not errors, errors
     finally:
         viewer_context.close()

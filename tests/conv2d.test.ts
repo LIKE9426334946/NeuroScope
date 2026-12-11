@@ -97,6 +97,34 @@ for (const { name, input, params, expected } of cases)
     verifyEveryNeuron(op)
   })
 
+test('NCHW convolutions preserve N and never connect two different samples', () => {
+  for (const { input, params, expected } of cases) {
+    const single = conv(input, params)
+    const batch = conv([3, ...input], params)
+    assert.deepEqual(batch.output.shape, [3, ...expected])
+    assert.equal(batch.parameters.in_channels, input[0])
+    assert.equal(batch.output.count, 3 * single.output.count)
+    for (let n = 0; n < 3; n++) {
+      const startIn = n * single.input.count
+      const startOut = n * single.output.count
+      for (let i = 0; i < single.input.count; i++) {
+        assert.deepEqual(
+          batch.getDownstreamNeurons(startIn + i),
+          single.getDownstreamNeurons(i).map((index) => startOut + index)
+        )
+      }
+      for (let i = 0; i < single.output.count; i++) {
+        assert.deepEqual(
+          batch.getUpstreamNeurons(startOut + i),
+          single.getUpstreamNeurons(i).map((index) => startIn + index)
+        )
+      }
+    }
+  }
+  assert.deepEqual(conv([1, 3, 5, 5]).output.shape, [1, 8, 3, 3])
+  assert.throws(() => conv([2, 3, 5, 5], { in_channels: 2 }), /in_channels/)
+})
+
 test('group and depthwise channel boundaries exclude other groups in both directions', () => {
   const grouped = conv([4, 1, 1], { out_channels: 6, groups: 2, kernel_size: 1 })
   assert.deepEqual(grouped.getUpstreamNeurons(3), [2, 3])
